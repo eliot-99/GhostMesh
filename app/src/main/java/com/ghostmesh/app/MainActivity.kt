@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -67,7 +68,7 @@ class MainActivity : Activity(), MeshManager.Listener {
     private val pendingRequests = ArrayDeque<PendingRequest>()
 
     companion object {
-        const val VERSION_LABEL = "- V1.0"
+        const val VERSION_LABEL = "- V1.1"
         const val PHOTO_DELETE_SECONDS = 60
         private const val REQ_PERMISSIONS = 41
         private const val REQ_PHOTO = 42
@@ -375,9 +376,17 @@ class MainActivity : Activity(), MeshManager.Listener {
         val col = column().apply { background = gridBackground() }
         col.addView(topBar())
         col.addView(spacer(16))
-        col.addView(label("NO INTERNET.", 30f, WHITE))
-        col.addView(label("NO SERVERS.", 30f, CYAN))
-        col.addView(label("NO TRACE.", 30f, GREEN))
+        val tagline = SpannableString("NO INTERNET. NO SERVERS. NO TRACE.")
+        tagline.setSpan(ForegroundColorSpan(WHITE), 0, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tagline.setSpan(ForegroundColorSpan(CYAN), 13, 24, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tagline.setSpan(ForegroundColorSpan(GREEN), 25, 34, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        col.addView(label("", 24f, WHITE).apply {
+            text = tagline
+            setSingleLine(true)
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, TypedValue.COMPLEX_UNIT_SP)
+        }, matchWrap())
         col.addView(spacer(12))
         col.addView(label(
             "Chat with people physically near you over Bluetooth and Wi-Fi Direct. Every message is end-to-end encrypted and lives only in RAM.",
@@ -435,24 +444,78 @@ class MainActivity : Activity(), MeshManager.Listener {
             if (applyName()) { showLobby(); mesh.startHosting() }
         }, matchWrap())
         col.addView(spacer(14))
-        col.addView(iconTextButton("JOIN MESH", "radar", Color.parseColor("#080D0B"), WHITE, GREY_SHADOW) {
+        col.addView(iconTextButton("JOIN MESH", "radar", Color.parseColor("#080D0B"), WHITE, GREY_SHADOW, CYAN) {
             if (applyName()) { showLobby(); mesh.startJoining() }
         }, matchWrap())
         col.addView(spacer(20))
 
         val info = card(PANEL, YELLOW, YELLOW)
-        info.addView(label("HOW IT WORKS", 14f, YELLOW))
-        info.addView(spacer(8))
-        val lines = listOf(
-            "1. One phone taps CREATE MESH, others tap JOIN MESH.",
-            "2. Stay within roughly 10-50 metres. Bluetooth + Wi-Fi stay ON, internet is not used.",
-            "3. Accept only ghosts you trust. Compare the auth code on both phones.",
-            "4. Photos delete 60 seconds after viewing. End the session and the whole chat is wiped."
-        )
-        for (line in lines) {
-            info.addView(label(line, 13f, WHITE, bold = false).apply { setLineSpacing(0f, 1.3f) })
-            info.addView(spacer(6))
+        val infoHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
+        infoHead.addView(icon("terminal", YELLOW, 20))
+        infoHead.addView(spacerW(8))
+        infoHead.addView(label("HOW IT WORKS", 14f, YELLOW))
+        infoHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        for (dotColor in listOf(MAGENTA, YELLOW, GREEN)) {
+            infoHead.addView(View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor) }
+                layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply { leftMargin = dp(6) }
+            })
+        }
+        info.addView(infoHead)
+        info.addView(spacer(6))
+        info.addView(label("> ghostmesh --connect nearby", 11f, DIM))
+        info.addView(spacer(14))
+        data class Step(val num: String, val iconName: String, val color: Int, val title: String, val body: String)
+        val steps = listOf(
+            Step("01", "signal", GREEN, "CREATE OR JOIN", "One phone taps CREATE MESH. Everyone else taps JOIN MESH."),
+            Step("02", "radar", CYAN, "STAY NEARBY", "Keep phones within roughly 10-50 metres. Bluetooth and Wi-Fi stay ON - internet is never used."),
+            Step("03", "shield", MAGENTA, "VERIFY THE GHOST", "Accept only people you trust. Compare the auth code on both phones before chatting."),
+            Step("04", "trash", YELLOW, "LEAVE NO TRACE", "Photos delete 60 seconds after viewing. End the session and the whole chat is wiped.")
+        )
+        for ((index, step) in steps.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = brutalBg(BG, step.color, step.color, 2, 3)
+                setPadding(dp(12), dp(11), dp(14), dp(14))
+            }
+            val badge = FrameLayout(this).apply {
+                background = brutalBg(step.color, step.color, step.color, 2, 2)
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            }
+            badge.addView(label(step.num, 14f, Color.BLACK).apply {
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+            row.addView(badge)
+            row.addView(spacerW(12))
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(icon(step.iconName, step.color, 16))
+            titleRow.addView(spacerW(6))
+            titleRow.addView(label(step.title, 12f, step.color))
+            texts.addView(titleRow)
+            texts.addView(spacer(4))
+            texts.addView(label(step.body, 13f, WHITE, bold = false).apply { setLineSpacing(0f, 1.3f) })
+            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            info.addView(row, matchWrap())
+            if (index < steps.lastIndex) {
+                val connector = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                connector.addView(View(this), LinearLayout.LayoutParams(dp(32), dp(12)))
+                connector.addView(View(this).apply {
+                    setBackgroundColor(step.color)
+                    layoutParams = LinearLayout.LayoutParams(dp(3), dp(12))
+                })
+                info.addView(connector)
+            }
+        }
+        info.addView(spacer(14))
+        info.addView(label("[ OFFLINE ]  [ E2EE ]  [ RAM ONLY ]", 11f, GREEN).apply { gravity = Gravity.CENTER })
         col.addView(info, matchWrap())
         setScreen(ScrollView(this).apply { addView(col) }, Screen.HOME)
     }
@@ -624,7 +687,8 @@ class MainActivity : Activity(), MeshManager.Listener {
         }
 
     private fun iconTextButton(
-        text: String, iconName: String, fill: Int, fg: Int, shadow: Int, onClick: () -> Unit
+        text: String, iconName: String, fill: Int, fg: Int, shadow: Int,
+        iconColor: Int = fg, onClick: () -> Unit
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -635,10 +699,13 @@ class MainActivity : Activity(), MeshManager.Listener {
             isClickable = true
             isFocusable = true
         }
-        val iv = icon(iconName, fg, 22)
+        val iv = icon(iconName, iconColor, 20)
         row.addView(iv)
-        row.addView(spacerW(10))
-        row.addView(label(text, 15f, fg))
+        row.addView(spacerW(8))
+        row.addView(label(text, 15f, fg).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = true
+        })
         row.setOnClickListener { iv.bounce(); onClick() }
         return row
     }

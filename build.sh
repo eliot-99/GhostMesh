@@ -84,6 +84,6 @@ if [ ! -f build/ghostmesh.keystore ]; then
 fi
 "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled true --v2-signing-enabled true \
   --v3-signing-enabled true --ks build/ghostmesh.keystore --ks-pass pass:ghostmesh \
-  --key-pass pass:ghostmesh --out dist/GhostMesh-v1.0.apk build/app-aligned.apk
-"$BT/apksigner" verify dist/GhostMesh-v1.0.apk && ls -lh dist/GhostMesh-v1.0.apk
-sha256sum dist/GhostMesh-v1.0.apk
+  --key-pass pass:ghostmesh --out dist/GhostMesh-v1.1.apk build/app-aligned.apk
+"$BT/apksigner" verify dist/GhostMesh-v1.1.apk && ls -lh dist/GhostMesh-v1.1.apk
+sha256sum dist/GhostMesh-v1.1.apk

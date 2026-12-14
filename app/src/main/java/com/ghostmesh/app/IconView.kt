@@ -173,6 +173,11 @@ class IconView(context: Context, private val icon: String, iconColor: Int) : Vie
                 line(canvas, 9f, 6f, 10f, 3f); line(canvas, 15f, 6f, 14f, 3f); line(canvas, 10f, 3f, 14f, 3f)
                 line(canvas, 10f, 11f, 10f, 17f); line(canvas, 14f, 11f, 14f, 17f)
             }
+            "terminal" -> { // lucide terminal
+                rect(canvas, 3f, 4f, 21f, 20f)
+                path(canvas, listOf(7f to 9f, 11f to 12f, 7f to 15f))
+                line(canvas, 13f, 15f, 17f, 15f)
+            }
             "check" -> path(canvas, listOf(4f to 12.5f, 9.5f to 18f, 20f to 6f))
             "x" -> {
                 line(canvas, 5f, 5f, 19f, 19f)
