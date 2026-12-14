@@ -1,0 +1,10 @@
+build/
+dist/
+.gradle/
+local.properties
+*.keystore
+*.idsig
+website/node_modules/
+website/dist/
+website/public/download/*.apk
+.DS_Store

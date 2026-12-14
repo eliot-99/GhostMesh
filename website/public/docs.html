@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GhostMesh Docs — Android V1.0</title>
+<meta name="theme-color" content="#050807" />
+<meta name="description" content="GhostMesh documentation: install, permissions, creating and joining a mesh, encryption, photo self-delete and session wipe." />
+<link rel="icon" type="image/png" href="/logo-mark.png" />
+<style>
+  :root{--g:#00ff88;--c:#00e5ff;--p:#ff2e88;--y:#ffe600;--panel:#0b100e;--line:#29332f}
+  *{box-sizing:border-box}
+  body{margin:0;background:#050807;color:#fafbf7;font:500 16px/1.65 "Space Grotesk",system-ui,sans-serif}
+  .wrap{width:min(88%,860px);margin-inline:auto}
+  header{border-bottom:2px solid var(--line);padding:18px 0}
+  header img{width:196px;display:block}
+  h1{font-size:clamp(38px,7vw,64px);line-height:1.02;margin:42px 0 10px;text-transform:uppercase}
+  h1 span{color:var(--g)}
+  h2{font-size:26px;margin:38px 0 10px}
+  h2 span{color:var(--c)}
+  code{color:var(--g);font-family:"IBM Plex Mono",monospace}
+  .card{background:var(--panel);border:2px solid var(--g);box-shadow:5px 5px var(--g);border-radius:5px;padding:22px;margin:20px 0}
+  .card.pink{border-color:var(--p);box-shadow:5px 5px var(--p)}
+  .card.cyan{border-color:var(--c);box-shadow:5px 5px var(--c)}
+  .btn{display:inline-flex;align-items:center;gap:10px;background:var(--g);color:#000;border:2px solid var(--g);
+       padding:0 22px;height:54px;box-shadow:4px 4px #036b42;border-radius:5px;font-weight:700;text-decoration:none}
+  a{color:var(--c)}
+  li{margin:6px 0}
+  footer{border-top:2px solid var(--line);margin-top:56px;padding:26px 0 40px;color:#afbab4;
+         font-family:"IBM Plex Mono",monospace;font-size:13px;display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="/"><img src="/logo-lockup.png" alt="GhostMesh" /></a></div></header>
+<main class="wrap">
+  <h1>GhostMesh <span>Docs</span></h1>
+  <p><code>Android V1.0</code> · Offline encrypted messaging between nearby phones. No internet, no servers, no account.</p>
+  <p><a class="btn" href="/download/GhostMesh-v1.0.apk" download>Download APK · V1.0</a></p>
+
+  <h2>Install</h2>
+  <div class="card">
+    <ol>
+      <li>Download <code>GhostMesh-v1.0.apk</code> on each Android phone (Android 8.0 or newer).</li>
+      <li>Open the file and allow installation from your browser/files app if Android asks.</li>
+      <li>Google Play services is required for Nearby Connections. Internet is not used — the app has no INTERNET permission.</li>
+    </ol>
+  </div>
+
+  <h2>Permissions</h2>
+  <div class="card cyan">
+    <ul>
+      <li><strong>Bluetooth scan / advertise / connect</strong> — find and connect to nearby phones.</li>
+      <li><strong>Nearby Wi-Fi devices</strong> — fast offline transfer over Wi-Fi Direct (no internet).</li>
+      <li><strong>Microphone</strong> — only while recording a voice note.</li>
+      <li>On Android 11 and older, <strong>Location</strong> is required by Android for Bluetooth scanning. GhostMesh never tracks you.</li>
+    </ul>
+  </div>
+
+  <h2>Create or join a <span>mesh</span></h2>
+  <ol>
+    <li>Keep Bluetooth and Wi-Fi switched ON on every phone. Mobile data can stay off.</li>
+    <li>One phone taps <strong>CREATE MESH</strong>. Everyone else taps <strong>JOIN MESH</strong>.</li>
+    <li>Stay within roughly 10–50 metres; walls and crowds reduce range.</li>
+    <li>Tap a nearby ghost to connect. The other phone sees an <strong>auth code</strong> — accept only if the code matches both phones and you know the person.</li>
+    <li>When the link shows <code>SECURE LINK</code>, open the chat. Two phones make a personal chat; more phones make a group chat.</li>
+  </ol>
+
+  <h2>Encryption</h2>
+  <div class="card">
+    <ul>
+      <li>Every link runs an ephemeral <strong>X25519</strong> handshake and derives an <strong>AES-256-GCM</strong> session key with HKDF-SHA256.</li>
+      <li>The mesh host creates a random group key and sends it to each member wrapped in that member's pairwise key. The group key rotates when a member joins or leaves.</li>
+      <li>Keys and messages live only in RAM. Nothing is written to storage, and screenshots/screen recording are blocked.</li>
+    </ul>
+  </div>
+
+  <h2>Photos and voice</h2>
+  <ul>
+    <li>Photos are encrypted before sending. Tap to view; the photo <strong>self-deletes 60 seconds after first viewing</strong> on the receiving phone.</li>
+    <li>Voice notes are recorded as raw audio in RAM (max 60 seconds) and encrypted like every other message. No audio file is saved.</li>
+  </ul>
+
+  <h2>Ending a session</h2>
+  <div class="card pink">
+    <p>Tap <strong>END SESSION + WIPE</strong> in the lobby. The app disconnects everyone and wipes the chat, photo/voice bytes and all session keys from memory. A fresh identity is generated for the next session.</p>
+    <p>GhostMesh cannot stop someone photographing a screen with another device or copying text by hand. Accept only ghosts you trust.</p>
+  </div>
+
+
+  <h2>How the <span>mesh</span> works</h2>
+  <div class="card cyan">
+    <ul>
+      <li>Discovery and connection use Google <strong>Nearby Connections</strong> with the cluster strategy, so one phone can hold many simultaneous links for group chat.</li>
+      <li>Bluetooth LE finds nearby phones; the data plane uses Bluetooth and Wi-Fi Direct for speed. No mobile data, no Wi-Fi internet, no server and no account are involved.</li>
+      <li>Two connected phones form a personal chat. Three or more form a group chat on the same screen.</li>
+      <li>Range is roughly 10-50 metres depending on phones, walls and crowds. Keep phones unlocked while connecting.</li>
+    </ul>
+  </div>
+
+  <h2>Security model</h2>
+  <div class="card">
+    <ul>
+      <li><strong>Handshake:</strong> each phone generates a fresh ephemeral X25519 key pair per session and exchanges public keys after you accept the connection and compare the auth code.</li>
+      <li><strong>Pairwise key:</strong> the X25519 shared secret is run through HKDF-SHA256 to derive an AES-256-GCM session key for that link.</li>
+      <li><strong>Group key:</strong> the mesh host generates a random 256-bit group key and sends it to every member wrapped in that member's pairwise key. Group messages are AES-256-GCM encrypted with a fresh random nonce per message.</li>
+      <li><strong>Rotation:</strong> the group key is replaced whenever a member joins or leaves, so new members cannot read earlier messages and departed members cannot read later ones.</li>
+      <li><strong>Tamper detection:</strong> AES-GCM authentication tags mean modified ciphertext is rejected and dropped.</li>
+      <li><strong>No storage:</strong> messages, photos, voice, keys and codenames exist only in RAM. The app declares no INTERNET permission and blocks screenshots and screen recording.</li>
+    </ul>
+  </div>
+
+  <h2>What GhostMesh cannot do</h2>
+  <div class="card pink">
+    <ul>
+      <li>It cannot message someone who is not physically nearby, and it cannot relay through the internet.</li>
+      <li>It cannot stop a person you accepted from photographing the screen with another device or copying text by hand.</li>
+      <li>Nearby people can see that a GhostMesh device is advertising nearby and can see the codename you chose. Change codenames between sessions if that matters.</li>
+      <li>Phones without Google Play services cannot use Nearby Connections.</li>
+    </ul>
+  </div>
+
+  <h2>Version</h2>
+  <p><code>GhostMesh Android V1.0</code> · package <code>com.ghostmesh.app</code> · Android 8.0+ (API 26) · free direct APK.</p>
+  <p>SHA-256 of the current APK is published with each release on the download page repository. Verify it before installing if you received the file from someone else.</p>
+
+  <h2>Troubleshooting</h2>
+  <ul>
+    <li><strong>No ghosts found:</strong> both phones unlocked, Bluetooth + Wi-Fi ON, permissions granted, phones close together.</li>
+    <li><strong>Connection rejected:</strong> the other person tapped Reject, or the auth codes did not match. Try again.</li>
+    <li><strong>Play services error:</strong> update Google Play services; GhostMesh uses Nearby Connections for the offline link.</li>
+  </ul>
+</main>
+<footer class="wrap">
+  <span>Developer: Saptarshi Ghosh</span>
+  <span>Android V1.0</span>
+  <a href="/">Home</a>
+  <span>© 2026 GhostMesh</span>
+</footer>
+</body>
+</html>
