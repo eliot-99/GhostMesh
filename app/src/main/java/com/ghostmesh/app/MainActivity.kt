@@ -63,12 +63,14 @@ class MainActivity : Activity(), MeshManager.Listener {
     private var openChatView: View? = null
     private var overlay: View? = null
     private var micIcon: IconView? = null
+    private var appInForeground = false
+    private var unreadCount = 0
 
     private data class PendingRequest(val endpointId: String, val name: String, val token: String, val accept: (Boolean) -> Unit)
     private val pendingRequests = ArrayDeque<PendingRequest>()
 
     companion object {
-        const val VERSION_LABEL = "- V1.1"
+        const val VERSION_LABEL = "- V1.2"
         const val PHOTO_DELETE_SECONDS = 60
         private const val REQ_PERMISSIONS = 41
         private const val REQ_PHOTO = 42
@@ -91,6 +93,7 @@ class MainActivity : Activity(), MeshManager.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        GhostNotifications.ensureChannels(this)
         mesh = MeshManager(this, this)
         mesh.myName = codename
         root = FrameLayout(this).apply { setBackgroundColor(BG) }
@@ -100,9 +103,24 @@ class MainActivity : Activity(), MeshManager.Listener {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        GhostNotifications.cancelAll(this)
         if (::mesh.isInitialized) mesh.endSession()
         wipeMessages()
         super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appInForeground = true
+        if (screen == Screen.CHAT) {
+            unreadCount = 0
+            GhostNotifications.cancelMessages(this)
+        }
+    }
+
+    override fun onPause() {
+        appInForeground = false
+        super.onPause()
     }
 
     @Deprecated("Deprecated in Java")
@@ -306,6 +324,9 @@ class MainActivity : Activity(), MeshManager.Listener {
         if (Build.VERSION.SDK_INT >= 33) {
             list += Manifest.permission.NEARBY_WIFI_DEVICES to "Fast offline transfer over Wi-Fi Direct (no internet)"
         }
+        if (Build.VERSION.SDK_INT >= 33) {
+            list += Manifest.permission.POST_NOTIFICATIONS to "Popup alerts for encrypted messages (content is never shown)"
+        }
         list += Manifest.permission.RECORD_AUDIO to "Voice notes (only while you record)"
         return list
     }
@@ -354,7 +375,7 @@ class MainActivity : Activity(), MeshManager.Listener {
         }, matchWrap())
         col.addView(spacer(12))
         col.addView(iconTextButton("CONTINUE WITHOUT MIC", "chevron", BG, CYAN, CYAN) {
-            val missingCore = missingPermissions().filter { it != Manifest.permission.RECORD_AUDIO }
+            val missingCore = missingPermissions().filter { it != Manifest.permission.RECORD_AUDIO && (Build.VERSION.SDK_INT < 33 || it != Manifest.permission.POST_NOTIFICATIONS) }
             if (missingCore.isEmpty()) showHome()
             else toast("Bluetooth / Nearby permission is required for the mesh.")
         }, matchWrap())
@@ -364,7 +385,7 @@ class MainActivity : Activity(), MeshManager.Listener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_PERMISSIONS && screen == Screen.PERMISSIONS) {
-            val missingCore = missingPermissions().filter { it != Manifest.permission.RECORD_AUDIO }
+            val missingCore = missingPermissions().filter { it != Manifest.permission.RECORD_AUDIO && (Build.VERSION.SDK_INT < 33 || it != Manifest.permission.POST_NOTIFICATIONS) }
             if (missingCore.isEmpty()) showHome() else showPermissions()
         }
     }
@@ -607,6 +628,8 @@ class MainActivity : Activity(), MeshManager.Listener {
     // ---------------- chat ----------------
 
     private fun showChat() {
+        unreadCount = 0
+        GhostNotifications.cancelMessages(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
@@ -1037,6 +1060,8 @@ class MainActivity : Activity(), MeshManager.Listener {
     // ---------------- session ----------------
 
     private fun endSessionToHome() {
+        unreadCount = 0
+        GhostNotifications.cancelAll(this)
         if (Voice.isRecording) Voice.stopRecording()
         mesh.endSession()
         wipeMessages()
@@ -1073,6 +1098,7 @@ class MainActivity : Activity(), MeshManager.Listener {
     }
 
     override fun onConnectionRequest(endpointId: String, name: String, authToken: String, accept: (Boolean) -> Unit) {
+        if (!appInForeground) GhostNotifications.notifyConnectionRequest(this)
         runOnUiThread {
             pendingRequests.addLast(PendingRequest(endpointId, name, authToken, accept))
             showNextRequest()
@@ -1098,7 +1124,11 @@ class MainActivity : Activity(), MeshManager.Listener {
 
     override fun onMessage(message: ChatMessage) = runOnUiThread {
         addMessage(message)
-        if (screen != Screen.CHAT) toast("New encrypted message from ${message.fromName}.")
+        if (!appInForeground || screen != Screen.CHAT) {
+            unreadCount++
+            // Privacy: kind + count only, never content or sender name.
+            GhostNotifications.notifyMessage(this, message.kind, unreadCount)
+        }
     }
 
     override fun onStatus(text: String) = runOnUiThread {
