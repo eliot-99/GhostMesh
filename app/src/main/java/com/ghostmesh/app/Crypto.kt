@@ -176,4 +176,8 @@ object Crypto {
 }
 
 fun ByteArray.b64(): String = Base64.getEncoder().withoutPadding().encodeToString(this)
-fun String.unb64(): ByteArray = Base64.getDecoder().decode(this)
+fun String.unb64(): ByteArray {
+    val clean = trim()
+    val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
+    return Base64.getDecoder().decode(padded)
+}

@@ -140,4 +140,31 @@ class CryptoProtocolTest {
         assertNull(message.data)
         assertTrue(data.all { it == 0.toByte() })
     }
+
+    @Test
+    fun twoPeerTextPhotoVoiceChunkedRoundTrip() {
+        val alice = Crypto.generateKeyPair(); val bob = Crypto.generateKeyPair()
+        val keyA = Crypto.derivePairwiseKey(Crypto.sharedSecret(alice.privateKey, bob.publicKey), alice.publicKey, bob.publicKey)
+        val keyB = Crypto.derivePairwiseKey(Crypto.sharedSecret(bob.privateKey, alice.publicKey), bob.publicKey, alice.publicKey)
+        val cases = listOf(
+            mapOf("kind" to "text", "text" to "hello ghost"),
+            mapOf("kind" to "photo", "data" to ByteArray(180_000) { (it % 251).toByte() }.b64()),
+            mapOf("kind" to "voice", "data" to ByteArray(320_000) { (it % 241).toByte() }.b64(), "dur" to "10")
+        )
+        for (inner in cases) {
+            val envelope = Protocol.encode(mapOf("t" to "msg", "id" to "m1", "scope" to "pair",
+                "body" to Crypto.seal(keyA, Protocol.encode(inner)).b64()))
+            // Simulate wire: chunk if large, deliver chunks reversed (reordering)
+            val wire = if (envelope.size <= 30_000) listOf(envelope) else Chunker.split("c1", envelope)
+            wire.forEach { assertTrue(it.size <= 32_768) }
+            val assembler = ChunkAssembler(); var full: ByteArray? = null
+            if (wire.size == 1) full = wire[0] else for (chunk in wire.reversed()) {
+                val env = Protocol.decode(chunk)
+                assembler.add(env["id"]!!, env["i"]!!.toInt(), env["n"]!!.toInt(), env["data"]!!.unb64())?.let { full = it }
+            }
+            val opened = Protocol.decode(Crypto.open(keyB, Protocol.decode(full!!)["body"]!!.unb64()))
+            assertEquals(inner["kind"], opened["kind"])
+            assertEquals(inner["text"] ?: inner["data"], opened["text"] ?: opened["data"])
+        }
+    }
 }

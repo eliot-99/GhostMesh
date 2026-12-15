@@ -85,7 +85,13 @@ class MeshManager(context: Context, private val listener: Listener) {
         private set
 
     private var keyPair: Crypto.KeyPair = Crypto.generateKeyPair()
+    // Legacy receive-only group key (older versions). New messages are ALWAYS
+    // encrypted per-peer with the pairwise key: the old shared group key raced
+    // (both-host crossover, rotation while messages were in flight, stale key
+    // after role switch) and the other side then showed decryption failures.
     private var groupKey: ByteArray? = null
+    private val assembler = ChunkAssembler()
+    private val earlyEnvelopes = LinkedHashMap<String, MutableList<ByteArray>>()
     private val peers = LinkedHashMap<String, Peer>() // endpointId -> peer
     private val seen = SeenIds()
 
@@ -97,7 +103,6 @@ class MeshManager(context: Context, private val listener: Listener) {
 
     fun startHosting() {
         isHost = true
-        if (groupKey == null) groupKey = Crypto.randomKey()
         val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client()?.startAdvertising(myName, Protocol.SERVICE_ID, lifecycleCallback, options)
             ?.addOnSuccessListener {
@@ -150,6 +155,8 @@ class MeshManager(context: Context, private val listener: Listener) {
         keyPair = Crypto.generateKeyPair() // fresh identity for the next session
         myId = Crypto.randomId()
         seen.clear()
+        assembler.clear()
+        earlyEnvelopes.clear()
     }
 
     // ---------------- sending ----------------
@@ -182,35 +189,34 @@ class MeshManager(context: Context, private val listener: Listener) {
         val msgId = Crypto.randomId()
         seen.markIfNew(msgId)
         val plaintext = Protocol.encode(inner)
-        val gk = groupKey
-        if (gk != null) {
+        // Per-peer pairwise encryption for every message (text/photo/voice).
+        // No shared group key, so no key-rotation/crossover race can break
+        // decryption on the other side.
+        targets.forEach { peer ->
             val envelope = Protocol.encode(
                 mapOf(
                     "t" to "msg", "id" to msgId, "from" to myId, "name" to myName,
-                    "scope" to "group", "body" to Crypto.seal(gk, plaintext).b64()
+                    "scope" to "pair", "body" to Crypto.seal(peer.pairwiseKey!!, plaintext).b64()
                 )
             )
-            targets.forEach { sendPayload(it.endpointId, envelope) }
-        } else {
-            // No group key (should not happen once host distributes): pairwise fan-out.
-            targets.forEach { peer ->
-                val envelope = Protocol.encode(
-                    mapOf(
-                        "t" to "msg", "id" to msgId, "from" to myId, "name" to myName,
-                        "scope" to "pair", "body" to Crypto.seal(peer.pairwiseKey!!, plaintext).b64()
-                    )
-                )
-                sendPayload(peer.endpointId, envelope)
-            }
+            sendPayload(peer.endpointId, envelope)
         }
         return ChatMessage(msgId, myId, myName, true, kind, displayText, data, durationSec)
     }
 
     private fun sendPayload(endpointId: String, bytes: ByteArray) {
-        // Bytes payloads are capped (~32 KB); larger envelopes go as streams.
-        val payload = if (bytes.size <= 30_000) Payload.fromBytes(bytes)
-        else Payload.fromStream(ByteArrayInputStream(bytes))
-        client()?.sendPayload(endpointId, payload)
+        // BYTES payloads are capped (~32 KB). Larger envelopes (photo/voice)
+        // are split into acknowledged BYTES chunks instead of a STREAM
+        // payload, which dropped media on real phones.
+        if (bytes.size <= 30_000) {
+            sendBytes(endpointId, bytes)
+        } else {
+            Chunker.split(Crypto.randomId(), bytes).forEach { sendBytes(endpointId, it) }
+        }
+    }
+
+    private fun sendBytes(endpointId: String, bytes: ByteArray) {
+        client()?.sendPayload(endpointId, Payload.fromBytes(bytes))
             ?.addOnFailureListener { e -> listener.onError("Send failed: ${friendly(e)}") }
     }
 
@@ -254,7 +260,7 @@ class MeshManager(context: Context, private val listener: Listener) {
                 Crypto.wipe(peer.pairwiseKey)
                 peer.pairwiseKey = null
                 listener.onPeerDisconnected(peer)
-                if (isHost && peers.isNotEmpty()) rotateGroupKey("A ghost left. Group key rotated.")
+                earlyEnvelopes.remove(endpointId)
             }
         }
     }
@@ -288,7 +294,12 @@ class MeshManager(context: Context, private val listener: Listener) {
             }
         }
 
-        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = Unit
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.status == PayloadTransferUpdate.Status.FAILURE ||
+                update.status == PayloadTransferUpdate.Status.CANCELED) {
+                listener.onError("A transfer failed. Keep both phones close and retry.")
+            }
+        }
     }
 
     // ---------------- handshake + group key ----------------
@@ -311,8 +322,24 @@ class MeshManager(context: Context, private val listener: Listener) {
         }
         when (env["t"]) {
             "hello" -> handleHello(endpointId, env)
-            "groupkey" -> handleGroupKey(endpointId, env)
-            "msg" -> handleMessage(endpointId, env)
+            "chunk" -> {
+                val full = try {
+                    assembler.add(env["id"] ?: return, env["i"]?.toIntOrNull() ?: return,
+                        env["n"]?.toIntOrNull() ?: return, (env["data"] ?: return).unb64())
+                } catch (e: Exception) { null }
+                if (full != null) handleEnvelope(endpointId, full)
+            }
+            "groupkey", "msg" -> {
+                val peer = peers[endpointId]
+                if (peer == null || !peer.secure) {
+                    // Arrived before the hello handshake finished (payload
+                    // reordering). Buffer in RAM and replay after hello
+                    // instead of dropping it as a decryption failure.
+                    val list = earlyEnvelopes.getOrPut(endpointId) { mutableListOf() }
+                    if (list.size < 64) list.add(bytes)
+                } else if (env["t"] == "groupkey") handleGroupKey(endpointId, env)
+                else handleMessage(endpointId, env)
+            }
         }
     }
 
@@ -325,31 +352,21 @@ class MeshManager(context: Context, private val listener: Listener) {
             Crypto.wipe(shared)
             peer.peerId = env["id"] ?: ""
             peer.name = env["name"] ?: peer.name
-            listener.onPeerSecure(peer)
-            if (isHost) {
-                // New member: rotate so they cannot read anything sent before they joined.
-                rotateGroupKey(null)
+            // Simultaneous connect from both sides creates a duplicate link
+            // to the same ghost; keep the first secure one only.
+            val duplicate = peers.values.any {
+                it !== peer && it.secure && it.peerId.isNotEmpty() && it.peerId == peer.peerId
             }
+            if (duplicate) {
+                client()?.disconnectFromEndpoint(endpointId)
+                return
+            }
+            listener.onPeerSecure(peer)
+            earlyEnvelopes.remove(endpointId)?.forEach { handleEnvelope(endpointId, it) }
         } catch (e: Exception) {
             listener.onError("Secure handshake failed with ${peer.name}.")
             client()?.disconnectFromEndpoint(endpointId)
         }
-    }
-
-    private fun rotateGroupKey(status: String?) {
-        Crypto.wipe(groupKey)
-        groupKey = Crypto.randomKey()
-        peers.values.filter { it.secure }.forEach { peer ->
-            val wrapped = Crypto.seal(peer.pairwiseKey!!, groupKey!!)
-            val envelope = Protocol.encode(
-                mapOf(
-                    "t" to "groupkey", "id" to Crypto.randomId(), "from" to myId,
-                    "to" to peer.peerId, "body" to wrapped.b64()
-                )
-            )
-            sendPayload(peer.endpointId, envelope)
-        }
-        if (status != null) listener.onStatus(status)
     }
 
     private fun handleGroupKey(endpointId: String, env: Map<String, String>) {
@@ -369,7 +386,6 @@ class MeshManager(context: Context, private val listener: Listener) {
     private fun handleMessage(endpointId: String, env: Map<String, String>) {
         val peer = peers[endpointId] ?: return
         val msgId = env["id"] ?: return
-        if (!seen.markIfNew(msgId)) return
         val key = when (env["scope"]) {
             "group" -> groupKey
             "pair" -> peer.pairwiseKey
@@ -388,6 +404,7 @@ class MeshManager(context: Context, private val listener: Listener) {
                 data = inner["data"]?.unb64(),
                 durationSec = inner["dur"]?.toIntOrNull() ?: 0
             )
+            if (!seen.markIfNew(msgId)) return
             listener.onMessage(message)
         } catch (e: Exception) {
             // Wrong key or tampered ciphertext: drop without leaking anything.

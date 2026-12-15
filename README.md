@@ -9,14 +9,14 @@ Connections) and are end-to-end encrypted.
 
 - Website: https://ghostmesh-app.pages.dev/
 - Docs: https://ghostmesh-app.pages.dev/docs.html
-- Download: https://ghostmesh-app.pages.dev/download/GhostMesh-v1.2.apk
+- Download: https://ghostmesh-app.pages.dev/download/GhostMesh-v1.3.apk
 - Developer: Saptarshi Ghosh
 
 ## Features
 
 - Personal chat and group chat in one mesh (Nearby Connections `P2P_CLUSTER`)
 - End-to-end encryption: ephemeral X25519 handshake per link, HKDF-SHA256,
-  AES-256-GCM; host-distributed group key, rotated on every join/leave
+  AES-256-GCM; per-peer pairwise keys for every message (text/photo/voice), reliable chunked media transfer
 - Auth-code comparison before accepting a connection
 - RAM only: chats, photos, voice and keys are never written to storage
 - Photos self-delete 60 seconds after first viewing
@@ -47,7 +47,7 @@ locations used by the script, then:
 
 ```bash
 bash build.sh
-# -> dist/GhostMesh-v1.2.apk
+# -> dist/GhostMesh-v1.3.apk
 ```
 
 Nearby Connections AARs are downloaded once into `build/deps/` and merged
@@ -58,7 +58,7 @@ manually (resources compiled, manifest entries merged, classes dexed).
 ```bash
 cd website
 npm ci
-cp ../dist/GhostMesh-v1.2.apk public/download/
+cp ../dist/GhostMesh-v1.3.apk public/download/
 npm run build
 ```
 

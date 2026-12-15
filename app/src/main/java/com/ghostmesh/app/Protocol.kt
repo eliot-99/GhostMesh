@@ -138,3 +138,43 @@ class ChatMessage(
         deleted = true
     }
 }
+
+/** Splits a large envelope into Nearby BYTES-sized chunks and reassembles it.
+ *  Stream payloads proved unreliable for photo/voice; chunked BYTES are
+ *  acknowledged by Nearby and arrive reliably. RAM only. */
+object Chunker {
+    const val RAW_CHUNK = 18_000 // base64 -> 24,000 chars, safely under the 32 KB BYTES cap
+    fun split(id: String, bytes: ByteArray): List<ByteArray> {
+        val total = (bytes.size + RAW_CHUNK - 1) / RAW_CHUNK
+        return (0 until total).map { i ->
+            val part = bytes.copyOfRange(i * RAW_CHUNK, minOf(bytes.size, (i + 1) * RAW_CHUNK))
+            Protocol.encode(mapOf("t" to "chunk", "id" to id, "i" to i.toString(),
+                "n" to total.toString(), "data" to part.b64()))
+        }
+    }
+}
+
+class ChunkAssembler(private val maxBytes: Int = 24 * 1024 * 1024) {
+    private class Partial(val total: Int) {
+        val parts = arrayOfNulls<ByteArray>(total)
+        var received = 0
+        var bytes = 0
+    }
+    private val pending = LinkedHashMap<String, Partial>()
+    /** Returns the full envelope when the last missing chunk arrives, else null. */
+    fun add(id: String, index: Int, total: Int, data: ByteArray): ByteArray? {
+        if (total <= 0 || total > 4096 || index !in 0 until total) return null
+        val part = pending.getOrPut(id) { Partial(total) }
+        if (part.total != total) { pending.remove(id); return null }
+        if (part.parts[index] == null) {
+            part.parts[index] = data; part.received++; part.bytes += data.size
+            if (part.bytes > maxBytes) { pending.remove(id); return null }
+        }
+        if (part.received < total) return null
+        pending.remove(id)
+        val out = ByteArray(part.bytes); var pos = 0
+        for (chunk in part.parts) { chunk!!.copyInto(out, pos); pos += chunk.size }
+        return out
+    }
+    fun clear() = pending.clear()
+}
