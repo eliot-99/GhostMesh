@@ -122,7 +122,7 @@ const faq = [
   ],
   [
     "Is it free?",
-    "Yes. GhostMesh V1.5 is a free direct APK download, and offline chats use no mobile data.",
+    "Yes. GhostMesh V1.6 is a free direct APK download, and offline chats use no mobile data.",
   ],
   [
     "Which Android version do I need?",
@@ -144,7 +144,7 @@ function Logo({ close }: { close?: () => void }) {
 }
 function APK() {
   return (
-    <a className="btn" href="/download/GhostMesh-v1.5.apk" download>
+    <a className="btn" href="/download/GhostMesh-v1.6.apk" download>
       <Download size={20} />
       Download APK
     </a>
@@ -458,7 +458,7 @@ function App() {
               className="mx-auto w-28"
               alt="GhostMesh"
             />
-            <code>Android V1.5</code>
+            <code>Android V1.6</code>
             <h2>
               Go <span>offline.</span>
             </h2>
@@ -478,7 +478,7 @@ function App() {
         <small>
           <span>Developer: Saptarshi Ghosh</span>
           <span>Made in India</span>
-          <span>Android V1.5</span>
+          <span>Android V1.6</span>
           <a href="/docs.html">Docs</a>
           <span>© 2026 GhostMesh</span>
         </small>

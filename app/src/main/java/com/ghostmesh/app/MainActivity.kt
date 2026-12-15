@@ -70,7 +70,6 @@ class MainActivity : Activity(), MeshManager.Listener {
     private val pendingRequests = ArrayDeque<PendingRequest>()
 
     companion object {
-        const val VERSION_LABEL = "- V1.2"
         const val PHOTO_DELETE_SECONDS = 60
         private const val REQ_PERMISSIONS = 41
         private const val REQ_PHOTO = 42
@@ -219,7 +218,7 @@ class MainActivity : Activity(), MeshManager.Listener {
             adjustViewBounds = true
             layoutParams = LinearLayout.LayoutParams(dp(150), dp(34))
         })
-        bar.addView(label("  $VERSION_LABEL", 13f, DIM))
+        bar.addView(label("  " + AppVersion.label(this), 13f, DIM))
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

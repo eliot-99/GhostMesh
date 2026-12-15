@@ -87,7 +87,14 @@ class ScreenshotTest {
         callPrivate(activity, "showHome")
         assertTrue(texts(activity).contains("CREATE MESH"))
         assertTrue(texts(activity).contains("JOIN MESH"))
+        // Header version must be the installed versionName, never a stale hardcode.
+        val installed = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+        assertEquals(installed, AppVersion.name(activity))
+        assertTrue("header must show - V$installed, texts were:\n${texts(activity)}",
+            texts(activity).contains("- V$installed"))
+        assertTrue("stale hardcoded V1.2 label is back", !texts(activity).contains("V1.2"))
         capture(activity, "home.png")
+        capture(activity, "home-v16.png")
 
         // Lobby (Nearby client is unavailable under Robolectric: must degrade, not crash)
         callPrivate(activity, "showLobby")
@@ -110,7 +117,9 @@ class ScreenshotTest {
         callPrivate(activity, "addMessage", ChatMessage("v1", "peer1", "Ghost-7F3A", false, "voice", "", ByteArray(32000), 2))
         assertTrue(texts(activity).contains("PHOTO"))
         assertTrue(texts(activity).contains("VOICE 2s"))
+        assertTrue(texts(activity).contains("- V$installed"))
         capture(activity, "chat.png")
+        capture(activity, "chat-v16.png")
         allViews(activity.window.decorView).forEach { v ->
             val t = (v as? TextView)?.text?.toString() ?: ""
             if (t.contains("No internet") || t == "YOU" || t.contains("Encrypted"))

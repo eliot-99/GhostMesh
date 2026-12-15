@@ -7,9 +7,9 @@ no internet, no servers, no account. Text, photos and voice notes travel
 directly between phones over Bluetooth / Wi-Fi Direct (Google Nearby
 Connections) and are end-to-end encrypted.
 
-- Website: https://ghostmesh-app.pages.dev/
-- Docs: https://ghostmesh-app.pages.dev/docs.html
-- Download: https://ghostmesh-app.pages.dev/download/GhostMesh-v1.5.apk
+- Website: https://ghostmesh-app.saptarshi0333.workers.dev/
+- Docs: https://ghostmesh-app.saptarshi0333.workers.dev/docs.html
+- Download: https://ghostmesh-app.saptarshi0333.workers.dev/download/GhostMesh-v1.6.apk
 - Developer: Saptarshi Ghosh
 
 ## Features
@@ -47,7 +47,7 @@ locations used by the script, then:
 
 ```bash
 bash build.sh
-# -> dist/GhostMesh-v1.5.apk
+# -> dist/GhostMesh-v1.6.apk
 ```
 
 Nearby Connections AARs are downloaded once into `build/deps/` and merged
@@ -58,7 +58,7 @@ manually (resources compiled, manifest entries merged, classes dexed).
 ```bash
 cd website
 npm ci
-cp ../dist/GhostMesh-v1.5.apk public/download/
+cp ../dist/GhostMesh-v1.6.apk public/download/
 npm run build
 ```
 

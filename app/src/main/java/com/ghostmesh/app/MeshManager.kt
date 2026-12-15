@@ -484,7 +484,7 @@ class MeshManager(context: Context, private val listener: Listener) {
             mapOf(
                 "t" to "hello", "id" to myId, "name" to myName,
                 "pub" to keyPair.publicKey.b64(), "host" to if (isHost) "1" else "0",
-                "proto" to Wire.PROTOCOL_VERSION.toString(), "ver" to "1.5"
+                "proto" to Wire.PROTOCOL_VERSION.toString(), "ver" to AppVersion.name(appContext)
             )
         )
         sendPayload(endpointId, hello)

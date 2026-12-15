@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>GhostMesh Docs — Android V1.5</title>
+<title>GhostMesh Docs — Android V1.6</title>
 <meta name="theme-color" content="#050807" />
 <meta name="description" content="GhostMesh documentation: install, permissions, creating and joining a mesh, encryption, photo self-delete and session wipe." />
 <link rel="icon" type="image/png" href="/logo-mark.png" />
@@ -34,13 +34,13 @@
 <header><div class="wrap"><a href="/"><img src="/logo-lockup.png" alt="GhostMesh" /></a></div></header>
 <main class="wrap">
   <h1>GhostMesh <span>Docs</span></h1>
-  <p><code>Android V1.5</code> · Offline encrypted messaging between nearby phones. No internet, no servers, no account.</p>
-  <p><a class="btn" href="/download/GhostMesh-v1.5.apk" download>Download APK · V1.5</a></p>
+  <p><code>Android V1.6</code> · Offline encrypted messaging between nearby phones. No internet, no servers, no account.</p>
+  <p><a class="btn" href="/download/GhostMesh-v1.6.apk" download>Download APK · V1.6</a></p>
 
   <h2>Install</h2>
   <div class="card">
     <ol>
-      <li>Download <code>GhostMesh-v1.5.apk</code> on each Android phone (Android 8.0 or newer).</li>
+      <li>Download <code>GhostMesh-v1.6.apk</code> on each Android phone (Android 8.0 or newer).</li>
       <li>Open the file and allow installation from your browser/files app if Android asks.</li>
       <li>Google Play services is required for Nearby Connections. Internet is not used — the app has no INTERNET permission.</li>
     </ol>
@@ -120,12 +120,13 @@
   </div>
 
   <h2>Version</h2>
-  <p><strong>V1.5 media delivery fix:</strong> photos and voice notes now transfer with per-chunk acknowledgement, pacing and automatic retry. A message shows SENDING until the other phone confirms receipt, then DELIVERED; if it truly cannot get through it shows FAILED and tapping it retries. Voice notes are compressed so they transfer far faster, and photos are size-capped for the mesh link. Update BOTH phones to V1.5 for confirmed delivery.</p>
+  <p><strong>V1.6 version label fix:</strong> the header now reads the installed app version directly, so it always shows the real version instead of a stale hardcoded label. Includes the V1.5 acknowledged photo/voice delivery fix — update BOTH phones to V1.6.</p>
+  <p><strong>V1.5 media delivery fix:</strong> photos and voice notes now transfer with per-chunk acknowledgement, pacing and automatic retry. A message shows SENDING until the other phone confirms receipt, then DELIVERED; if it truly cannot get through it shows FAILED and tapping it retries. Voice notes are compressed so they transfer far faster, and photos are size-capped for the mesh link. Update BOTH phones to V1.6 for confirmed delivery.</p>
   <p><strong>V1.4:</strong> homepage headline, description and OFFLINE / E2EE / RAM ONLY badges are centre-aligned with smaller fixed-width badges.</p>
-  <p><strong>V1.3 messaging fix:</strong> messages, photos and voice notes now use per-peer pairwise encryption with reliable chunked transfer, fixing decryption failures and dropped media on the other phone. Both phones should update to V1.5 or newer.</p>
+  <p><strong>V1.3 messaging fix:</strong> messages, photos and voice notes now use per-peer pairwise encryption with reliable chunked transfer, fixing decryption failures and dropped media on the other phone. Both phones should update to V1.6 or newer.</p>
   <p><strong>V1.2 notification popups:</strong> creative logo-designed heads-up notifications when an encrypted message or connection request arrives while GhostMesh is in the background or you are outside the chat. Privacy first: the popup only says a new encrypted message/photo/voice note arrived (with an unread count) — message content and sender name are never shown, and nothing appears on the lock screen. OPEN CHAT and DISMISS actions are built in. Allow the Notifications permission on first open (Android 13+) to enable popups.</p>
   <p><strong>V1.1 home-screen polish:</strong> one-line tagline, aligned Join Mesh icon, and a redesigned terminal-style How It Works card.</p>
-  <p><code>GhostMesh Android V1.5</code> · package <code>com.ghostmesh.app</code> · Android 8.0+ (API 26) · free direct APK.</p>
+  <p><code>GhostMesh Android V1.6</code> · package <code>com.ghostmesh.app</code> · Android 8.0+ (API 26) · free direct APK.</p>
   <p>SHA-256 of the current APK is published with each release on the download page repository. Verify it before installing if you received the file from someone else.</p>
 
   <h2>Troubleshooting</h2>
@@ -137,7 +138,7 @@
 </main>
 <footer class="wrap">
   <span>Developer: Saptarshi Ghosh</span>
-  <span>Android V1.5</span>
+  <span>Android V1.6</span>
   <a href="/">Home</a>
   <span>© 2026 GhostMesh</span>
 </footer>
