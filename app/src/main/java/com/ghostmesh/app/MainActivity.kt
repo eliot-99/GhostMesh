@@ -783,6 +783,16 @@ class MainActivity : Activity(), MeshManager.Listener {
         scrollChatToBottom()
     }
 
+    private fun retryMessage(message: ChatMessage) {
+        message.deliveryStatus = "sending"
+        message.deliveredCount = 0
+        if (!mesh.resend(message)) {
+            message.deliveryStatus = "failed"
+            toast("No secure link yet. Connect to a ghost first.")
+        }
+        if (screen == Screen.CHAT) rebuildMessages()
+    }
+
     private fun addMessage(message: ChatMessage) {
         messages.add(message)
         if (screen == Screen.CHAT) rebuildMessages()
@@ -814,8 +824,13 @@ class MainActivity : Activity(), MeshManager.Listener {
         bubble.addView(spacer(5))
         when {
             message.deleted -> bubble.addView(label("[ DELETED ]", 14f, sub))
-            message.kind == "text" -> bubble.addView(label(message.text, 15f, fg, bold = false)
-                .apply { setLineSpacing(0f, 1.3f) })
+            message.kind == "text" -> {
+                bubble.addView(label(message.text, 15f, fg, bold = false)
+                    .apply { setLineSpacing(0f, 1.3f) })
+                if (message.mine) bubble.setOnClickListener {
+                    if (message.deliveryStatus == "failed") retryMessage(message)
+                }
+            }
             message.kind == "photo" -> {
                 val viewed = message.photoViewedAtMs > 0
                 val photoRow = LinearLayout(this).apply {
@@ -830,7 +845,10 @@ class MainActivity : Activity(), MeshManager.Listener {
                     if (viewed) "Deleting soon. Tap to view again." else "Tap to view. Deletes 60s after viewing.",
                     12f, sub, bold = false
                 ))
-                bubble.setOnClickListener { viewPhoto(message) }
+                bubble.setOnClickListener {
+                    if (message.mine && message.deliveryStatus == "failed") retryMessage(message)
+                    else viewPhoto(message)
+                }
             }
             message.kind == "voice" -> {
                 val voiceRow = LinearLayout(this).apply {
@@ -843,10 +861,27 @@ class MainActivity : Activity(), MeshManager.Listener {
                 voiceRow.addView(label("VOICE ${message.durationSec}s", 15f, fg))
                 bubble.addView(voiceRow)
                 bubble.setOnClickListener {
+                    if (message.mine && message.deliveryStatus == "failed") {
+                        retryMessage(message)
+                        return@setOnClickListener
+                    }
                     val pcm = message.data ?: return@setOnClickListener
                     Voice.play(pcm) { }
                 }
             }
+        }
+        if (message.mine) {
+            bubble.addView(spacer(5))
+            val statusText = when (message.deliveryStatus) {
+                "delivered" -> "DELIVERED"
+                "failed" -> "FAILED - TAP TO RETRY"
+                "unconfirmed" -> "SENT - UNCONFIRMED, UPDATE OTHER PHONE"
+                else -> if (message.targetCount > 1)
+                    "SENDING ${message.deliveredCount}/${message.targetCount}..."
+                else "SENDING..."
+            }
+            bubble.addView(label(statusText, 10f,
+                if (message.deliveryStatus == "failed") MAGENTA else sub))
         }
         // Vertical LinearLayout defaults children to MATCH_PARENT width, which
         // would stretch the bubble full-width; force wrap so bubbles hug content.
@@ -927,16 +962,41 @@ class MainActivity : Activity(), MeshManager.Listener {
     private fun compressPhoto(uri: Uri): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = contentResolver.openInputStream(uri)?.use {
+        var bitmap = contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
         } ?: return null
-        val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
-        bitmap.recycle()
-        return out.toByteArray()
+        // Hard cap: an uncapped detailed 1280px JPEG can be several MB, which
+        // is hundreds of mesh chunks and used to die silently in transfer.
+        // Step quality, then dimensions, until it fits the wire budget.
+        try {
+            var quality = 80
+            while (true) {
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                val bytes = out.toByteArray()
+                if (bytes.size <= Wire.MAX_PHOTO_BYTES) return bytes
+                if (quality > 40) {
+                    quality -= 15
+                    continue
+                }
+                if (maxOf(bitmap.width, bitmap.height) <= 480) return bytes
+                val scaled = Bitmap.createScaledBitmap(
+                    bitmap,
+                    maxOf(1, (bitmap.width * 0.75f).toInt()),
+                    maxOf(1, (bitmap.height * 0.75f).toInt()),
+                    true
+                )
+                if (scaled !== bitmap) bitmap.recycle()
+                bitmap = scaled
+                quality = 70
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun viewPhoto(message: ChatMessage) {
@@ -999,7 +1059,7 @@ class MainActivity : Activity(), MeshManager.Listener {
         if (Voice.isRecording) {
             Voice.stopRecording()
             micIcon?.stopAnimation()
-            toast("Sending voice note...")
+            toast("Voice note recorded. Sending...")
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -1144,6 +1204,16 @@ class MainActivity : Activity(), MeshManager.Listener {
             GhostNotifications.notifyMessage(this, message.kind, unreadCount)
         }
     }
+
+    override fun onDeliveryStatus(messageId: String, status: String, delivered: Int, total: Int) =
+        runOnUiThread {
+            val message = messages.firstOrNull { it.id == messageId } ?: return@runOnUiThread
+            message.deliveryStatus = status
+            message.deliveredCount = delivered
+            if (total > 0) message.targetCount = total
+            if (screen == Screen.CHAT) rebuildMessages()
+            if (status == "failed") toast("Not delivered. Tap the message to retry.")
+        }
 
     override fun onStatus(text: String) = runOnUiThread {
         if (screen == Screen.LOBBY) lobbyStatus?.text = text

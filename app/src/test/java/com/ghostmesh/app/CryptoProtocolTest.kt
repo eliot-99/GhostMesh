@@ -167,4 +167,127 @@ class CryptoProtocolTest {
             assertEquals(inner["text"] ?: inner["data"], opened["text"] ?: opened["data"])
         }
     }
+
+    @Test
+    fun everyWirePayloadFitsConservativeNearbyCap() {
+        // Current ConnectionsClient.MAX_BYTES_DATA_SIZE is 1,047,552, but older
+        // Nearby caps BYTES at 32,768. Every payload we emit must fit the
+        // conservative cap even for a max-size photo and a 60 s voice note.
+        val alice = Crypto.generateKeyPair(); val bob = Crypto.generateKeyPair()
+        val key = Crypto.derivePairwiseKey(
+            Crypto.sharedSecret(alice.privateKey, bob.publicKey), alice.publicKey, bob.publicKey)
+        val photo = ByteArray(Wire.MAX_PHOTO_BYTES) { (it % 251).toByte() }
+        val voicePcm = ByteArray(16_000 * 2 * 60) { (it % 241).toByte() }
+        val voiceWire = Adpcm.encode(voicePcm)
+        assertTrue("ADPCM must quarter voice size", voiceWire.size <= voicePcm.size / 4 + 1)
+        for ((kind, data, dur, fmt) in listOf(
+            listOf("photo", photo, 0, "jpeg"),
+            listOf("voice", voiceWire, 60, "adpcm")
+        )) {
+            @Suppress("UNCHECKED_CAST")
+            val plain = MessageCodec.encode(kind as String, "", data as ByteArray, dur as Int, fmt as String)
+            val sealed = Crypto.seal(key, plain)
+            val payloads = Wire.chunkPayloads("m-cap", sealed)
+            assertTrue(payloads.size <= Wire.MAX_CHUNKS)
+            payloads.forEach {
+                assertTrue("payload ${it.size} over safe cap", it.size <= Wire.SAFE_PAYLOAD_BYTES)
+                assertTrue(it.size <= Wire.NEARBY_MAX_BYTES_DOCUMENTED)
+            }
+            // Raw framing: sealed size stays close to media size, no double b64.
+            assertTrue(sealed.size < (data as ByteArray).size + 512)
+        }
+    }
+
+    @Test
+    fun reliableTransferSurvivesLossReorderAndLostAcks() {
+        val alice = Crypto.generateKeyPair(); val bob = Crypto.generateKeyPair()
+        val keyA = Crypto.derivePairwiseKey(
+            Crypto.sharedSecret(alice.privateKey, bob.publicKey), alice.publicKey, bob.publicKey)
+        val keyB = Crypto.derivePairwiseKey(
+            Crypto.sharedSecret(bob.privateKey, alice.publicKey), bob.publicKey, alice.publicKey)
+        val photo = ByteArray(200_000) { (it * 7 % 253).toByte() }
+        val sealed = Crypto.seal(keyA, MessageCodec.encode("photo", "", photo, 0, "jpeg"))
+        val payloads = Wire.chunkPayloads("m-loss", sealed)
+        val sender = OutgoingTransfer("m-loss", "endpoint-b", payloads)
+        val receiver = ReliableAssembler(payloads.size)
+        var now = 0L
+        var round = 0
+        val droppedOnce = mutableSetOf(1, 5, payloads.size - 1) // chunk loss
+        var dropCackOnce = true // ack loss
+        while (!sender.allChunksAcked && round < 40) {
+            round++
+            val due = sender.dueChunks(now)
+            assertTrue("window pacing violated", due.size <= Wire.WINDOW)
+            // Deliver reordered (reversed), dropping some chunks first time.
+            for (index in due.reversed()) {
+                if (index in droppedOnce) { droppedOnce.remove(index); continue }
+                val env = Protocol.decode(payloads[index])
+                receiver.add(env["i"]!!.toInt(), env["data"]!!.unb64())
+                if (dropCackOnce) { dropCackOnce = false; continue }
+                sender.onChunkAck(
+                    Wire.bitmapDecode(Wire.bitmapEncode(receiver.haveBitmap()), payloads.size), now)
+            }
+            now += Wire.ACK_TIMEOUT_MS + 1 // force timeout retries of the lost
+        }
+        assertTrue("all chunks must eventually ack", sender.allChunksAcked)
+        assertTrue(receiver.complete)
+        assertFalse("not delivered before final ack", sender.finalAcked)
+        val opened = MessageCodec.decode(Crypto.open(keyB, receiver.assemble()!!))
+        assertEquals("photo", opened.kind)
+        assertArrayEquals(photo, opened.data)
+        sender.onFinalAck()
+        assertTrue(sender.finalAcked)
+    }
+
+    @Test
+    fun reliableTransferFailsHonestlyWhenPeerVanishes() {
+        val payloads = Wire.chunkPayloads("m-dead", ByteArray(50_000) { 1 })
+        val sender = OutgoingTransfer("m-dead", "endpoint-x", payloads)
+        var now = 0L
+        var guard = 0
+        while (!sender.failed && guard < 100) {
+            sender.dueChunks(now) // nobody ever acks
+            now += Wire.ACK_TIMEOUT_MS + 1
+            guard++
+        }
+        assertTrue("must fail after max attempts, never fake-deliver", sender.failed)
+        assertFalse(sender.finalAcked)
+    }
+
+    @Test
+    fun adpcmVoiceRoundTripKeepsSpeechShape() {
+        val samples = 16_000 * 4
+        val pcm = ByteArray(samples * 2)
+        for (i in 0 until samples) {
+            val v = (kotlin.math.sin(i * 0.05) * 12000).toInt()
+            pcm[i * 2] = (v and 0xff).toByte()
+            pcm[i * 2 + 1] = (v shr 8).toByte()
+        }
+        val encoded = Adpcm.encode(pcm)
+        assertEquals(samples / 2, encoded.size)
+        val decoded = Adpcm.decode(encoded, samples)
+        assertEquals(pcm.size, decoded.size)
+        var error = 0L
+        for (i in 0 until samples) {
+            val a = (pcm[i * 2].toInt() and 0xff) or (pcm[i * 2 + 1].toInt() shl 8)
+            val b = (decoded[i * 2].toInt() and 0xff) or (decoded[i * 2 + 1].toInt() shl 8)
+            error += kotlin.math.abs(a - b)
+        }
+        assertTrue("ADPCM average error too high: ${error / samples}", error / samples < 800)
+    }
+
+    @Test
+    fun messageCodecRawFramingAndLegacyDecode() {
+        val data = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 10, 13, 0)
+        val decoded = MessageCodec.decode(MessageCodec.encode("photo", "", data, 0, "jpeg"))
+        assertEquals("photo", decoded.kind)
+        assertArrayEquals(data, decoded.data)
+        val text = MessageCodec.decode(MessageCodec.encode("text", "line1\nline2", null, 0))
+        assertEquals("line1\nline2", text.text)
+        val legacy = MessageCodec.decode(Protocol.encode(
+            mapOf("kind" to "voice", "data" to data.b64(), "dur" to "4")))
+        assertEquals("voice", legacy.kind)
+        assertEquals(4, legacy.durationSec)
+        assertArrayEquals(data, legacy.data)
+    }
 }

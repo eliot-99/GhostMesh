@@ -130,6 +130,12 @@ class ChatMessage(
 ) {
     var photoViewedAtMs: Long = 0L
     var deleted: Boolean = false
+    // Outgoing delivery honesty: "sending" until the recipient's final ack,
+    // then "delivered"; "failed" after retries are exhausted (tap to retry);
+    // "unconfirmed" only for old-version peers that cannot ack.
+    var deliveryStatus: String = if (mine) "sending" else "delivered"
+    var deliveredCount: Int = 0
+    var targetCount: Int = 0
 
     fun wipe() {
         data?.fill(0)
