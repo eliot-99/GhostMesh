@@ -351,7 +351,11 @@ class MainActivity : Activity(), MeshManager.Listener {
         col.addView(label(
             "GhostMesh works fully offline. It needs these permissions to find and connect to phones near you. Nothing leaves this device except encrypted messages to ghosts you accept.",
             14f, DIM, bold = false
-        ).apply { setLineSpacing(0f, 1.35f) })
+        ).apply {
+            setLineSpacing(0f, 1.35f)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }, matchWrap())
         col.addView(spacer(18))
         for ((perm, why) in requiredPermissions()) {
             val granted = checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
@@ -406,31 +410,41 @@ class MainActivity : Activity(), MeshManager.Listener {
             setSingleLine(true)
             maxLines = 1
             ellipsize = null
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
             setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, TypedValue.COMPLEX_UNIT_SP)
         }, matchWrap())
         col.addView(spacer(12))
         col.addView(label(
             "Chat with people physically near you over Bluetooth and Wi-Fi Direct. Every message is end-to-end encrypted and lives only in RAM.",
             14f, DIM, bold = false
-        ).apply { setLineSpacing(0f, 1.35f) })
+        ).apply {
+            setLineSpacing(0f, 1.35f)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }, matchWrap())
         col.addView(spacer(16))
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         fun chip(iconName: String, text: String, color: Int): LinearLayout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER
                 background = brutalBg(BG, color, color, 2, 3)
-                setPadding(dp(9), dp(6), dp(11), dp(8))
-                addView(icon(iconName, color, 16))
-                addView(spacerW(6))
-                addView(label(text, 11f, color))
+                setPadding(dp(4), dp(3), dp(6), dp(5))
+                layoutParams = LinearLayout.LayoutParams(dp(96), dp(32))
+                addView(icon(iconName, color, 14))
+                addView(spacerW(5))
+                addView(label(text, 10f, color))
             }
         chips.addView(chip("wifi-off", "OFFLINE", CYAN))
-        chips.addView(spacerW(10))
+        chips.addView(spacerW(8))
         chips.addView(chip("lock", "E2EE", GREEN))
-        chips.addView(spacerW(10))
+        chips.addView(spacerW(8))
         chips.addView(chip("ghost", "RAM ONLY", MAGENTA))
-        col.addView(chips)
+        col.addView(chips, matchWrap())
         col.addView(spacer(20))
 
         val nameCard = card()
